@@ -1,24 +1,39 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Nunito } from "next/font/google";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const nunito = Nunito({
   subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+  variable: "--font-nunito",
+  weight: ["400", "600", "700", "800", "900"],
 });
 
 export const metadata: Metadata = {
   title: "Lumio — Learn from everything",
-  description: "Turn your study materials into an organized, personalized path to mastery.",
+  description:
+    "Turn your study materials into an organized, personalized path to mastery.",
+  applicationName: "Lumio",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Lumio",
+  },
+  formatDetection: {
+    telephone: false,
+  },
   icons: {
     icon: "/favicon.svg",
     shortcut: "/favicon.svg",
   },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+  viewportFit: "cover",
+  themeColor: "#eaf7ff",
+  colorScheme: "light",
 };
 
 export default function RootLayout({
@@ -27,12 +42,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
-        {children}
-      </body>
+    <html lang="en" className={nunito.variable}>
+      <body className="antialiased">{children}</body>
     </html>
   );
 }
