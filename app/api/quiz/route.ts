@@ -10,6 +10,7 @@ type QuizBody = {
   keyTopics?: string[];
   count?: number;
   style?: "all_mcq" | "mixed";
+  apiKey?: string;
 };
 
 type GeneratedQuestion = {
@@ -77,7 +78,7 @@ Source content to test mastery of:
 ${excerpt.slice(0, 16000)}`,
         },
       ],
-      { temperature: 0.35 },
+      { temperature: 0.35, apiKey: body.apiKey },
     );
 
     const parsed = extractJsonObject<{ questions?: GeneratedQuestion[] }>(raw);

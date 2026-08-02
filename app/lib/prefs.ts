@@ -1,6 +1,7 @@
 const STREAK_KEY = "lumio-streak-v1";
 const XP_KEY = "lumio-xp-v1";
 const MUTE_KEY = "lumio-mute-v1";
+const DEEPSEEK_API_KEY = "lumio-deepseek-api-key-v1";
 
 export type StreakState = {
   count: number;
@@ -100,4 +101,29 @@ export function displayStreak(current: StreakState): number {
     return current.count;
   }
   return 0;
+}
+
+export function loadDeepSeekApiKey(): string {
+  try {
+    return localStorage.getItem(DEEPSEEK_API_KEY)?.trim() || "";
+  } catch {
+    return "";
+  }
+}
+
+export function saveDeepSeekApiKey(key: string) {
+  const trimmed = key.trim();
+  try {
+    if (!trimmed) localStorage.removeItem(DEEPSEEK_API_KEY);
+    else localStorage.setItem(DEEPSEEK_API_KEY, trimmed);
+  } catch {
+    // ignore
+  }
+}
+
+export function maskApiKey(key: string): string {
+  const trimmed = key.trim();
+  if (!trimmed) return "";
+  if (trimmed.length <= 10) return "••••••••";
+  return `${trimmed.slice(0, 4)}…${trimmed.slice(-4)}`;
 }

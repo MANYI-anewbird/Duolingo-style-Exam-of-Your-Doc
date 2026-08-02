@@ -14,8 +14,14 @@ type ChatCompletionResponse = {
   };
 };
 
-export function getDeepSeekConfig() {
-  const apiKey = process.env.DEEPSEEK_API_KEY?.trim();
+export type DeepSeekOptions = {
+  apiKey?: string;
+  temperature?: number;
+};
+
+export function getDeepSeekConfig(override?: Pick<DeepSeekOptions, "apiKey">) {
+  const apiKey =
+    override?.apiKey?.trim() || process.env.DEEPSEEK_API_KEY?.trim() || "";
   const model = process.env.DEEPSEEK_MODEL?.trim() || "deepseek-chat";
   const baseUrl = (process.env.DEEPSEEK_BASE_URL?.trim() || "https://api.deepseek.com").replace(
     /\/$/,
@@ -23,7 +29,7 @@ export function getDeepSeekConfig() {
   );
 
   if (!apiKey) {
-    throw new Error("Missing DEEPSEEK_API_KEY in .env.local");
+    throw new Error("Add your DeepSeek API key in Profile → Settings");
   }
 
   return { apiKey, model, baseUrl };
@@ -31,9 +37,9 @@ export function getDeepSeekConfig() {
 
 export async function deepSeekChat(
   messages: ChatMessage[],
-  options?: { temperature?: number },
+  options?: DeepSeekOptions,
 ): Promise<string> {
-  const { apiKey, model, baseUrl } = getDeepSeekConfig();
+  const { apiKey, model, baseUrl } = getDeepSeekConfig({ apiKey: options?.apiKey });
 
   const response = await fetch(`${baseUrl}/chat/completions`, {
     method: "POST",

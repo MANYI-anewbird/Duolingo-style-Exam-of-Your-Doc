@@ -9,6 +9,7 @@ type AnalyzeBody = {
   mimeType?: string;
   text?: string;
   contentBase64?: string;
+  apiKey?: string;
 };
 
 type AnalyzeResult = {
@@ -52,7 +53,7 @@ export async function POST(request: Request) {
           content: `Organize this study material for mastery learning.\n\nDocument content:\n${text}`,
         },
       ],
-      { temperature: 0.2 },
+      { temperature: 0.2, apiKey: body.apiKey },
     );
 
     const parsed = extractJsonObject<{

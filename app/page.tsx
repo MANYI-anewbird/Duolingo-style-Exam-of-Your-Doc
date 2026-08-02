@@ -27,10 +27,13 @@ import {
 import { arrayBufferToBase64 } from "./lib/base64";
 import {
   displayStreak,
+  loadDeepSeekApiKey,
   loadMute,
   loadStreak,
   loadXp,
+  maskApiKey,
   recordPracticeDay,
+  saveDeepSeekApiKey,
   saveMute,
   saveXp,
   type StreakState,
@@ -139,6 +142,9 @@ export default function Home() {
       } else {
         payload.text = `File name: ${doc.name}`;
       }
+
+      const apiKey = loadDeepSeekApiKey();
+      if (apiKey) payload.apiKey = apiKey;
 
       const response = await fetch("/api/analyze", {
         method: "POST",
@@ -499,6 +505,7 @@ export default function Home() {
             muted={muted}
             onToggleMute={toggleMute}
             onOpenWrongBook={() => setSection("today")}
+            notify={notify}
           />
         )}
       </div>
@@ -853,6 +860,7 @@ function ProfileView({
   muted,
   onToggleMute,
   onOpenWrongBook,
+  notify,
 }: {
   xp: number;
   streak: number;
@@ -861,7 +869,36 @@ function ProfileView({
   muted: boolean;
   onToggleMute: () => void;
   onOpenWrongBook: () => void;
+  notify: (message: string) => void;
 }) {
+  const [apiKeyDraft, setApiKeyDraft] = useState("");
+  const [savedKey, setSavedKey] = useState("");
+  const [showKey, setShowKey] = useState(false);
+
+  useEffect(() => {
+    setSavedKey(loadDeepSeekApiKey());
+  }, []);
+
+  function saveKey() {
+    const next = apiKeyDraft.trim();
+    if (!next) {
+      notify("Paste an API key first");
+      return;
+    }
+    saveDeepSeekApiKey(next);
+    setSavedKey(next);
+    setApiKeyDraft("");
+    setShowKey(false);
+    notify("API key saved on this device");
+  }
+
+  function clearKey() {
+    saveDeepSeekApiKey("");
+    setSavedKey("");
+    setApiKeyDraft("");
+    notify("API key cleared");
+  }
+
   return (
     <div className="profile-view">
       <div className="profile-card">
@@ -886,6 +923,51 @@ function ProfileView({
           <span>Wrong</span>
         </div>
       </div>
+
+      <section className="settings-card">
+        <div className="eyebrow">SETTINGS</div>
+        <h2>DeepSeek API key</h2>
+        <p>
+          After you download Lumio, paste your own key here. It stays on this device and is used
+          to analyze docs and generate quizzes.
+        </p>
+        <label className="search-box search-input settings-key-input">
+          <span>∗</span>
+          <input
+            type={showKey ? "text" : "password"}
+            value={apiKeyDraft}
+            onChange={(event) => setApiKeyDraft(event.target.value)}
+            placeholder={savedKey ? `Saved · ${maskApiKey(savedKey)}` : "sk-…"}
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            autoComplete="off"
+          />
+        </label>
+        <div className="settings-actions">
+          <button className="btn-primary" type="button" onClick={saveKey} disabled={!apiKeyDraft.trim()}>
+            SAVE KEY
+          </button>
+          <button
+            className="btn-secondary"
+            type="button"
+            onClick={() => setShowKey((value) => !value)}
+            disabled={!apiKeyDraft}
+          >
+            {showKey ? "HIDE" : "SHOW"}
+          </button>
+          {savedKey ? (
+            <button className="btn-ghost" type="button" onClick={clearKey}>
+              Clear
+            </button>
+          ) : null}
+        </div>
+        <small className="settings-hint">
+          {savedKey
+            ? `Ready · ${maskApiKey(savedKey)}`
+            : "Get a key at platform.deepseek.com — required unless the server already has one."}
+        </small>
+      </section>
 
       <button className="home-action" onClick={onOpenWrongBook}>
         <span className="home-action-icon peach">↻</span>
@@ -1114,6 +1196,7 @@ function DocumentDetailView({
           keyTopics: doc.keyTopics,
           count,
           style,
+          apiKey: loadDeepSeekApiKey() || undefined,
         }),
       });
       const data = (await response.json()) as {
@@ -1271,6 +1354,7 @@ function QuizSetupModal({
           keyTopics: doc.keyTopics,
           count,
           style,
+          apiKey: loadDeepSeekApiKey() || undefined,
         }),
       });
       const data = (await response.json()) as {

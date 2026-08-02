@@ -1719,6 +1719,53 @@ button {
   font-weight: 700;
 }
 
+.settings-card {
+  display: grid;
+  gap: 10px;
+  padding: 16px 14px;
+  border: 2px solid var(--line);
+  border-radius: 18px;
+  background: #fff;
+  margin-bottom: 12px;
+}
+
+.settings-card h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.settings-card > p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.settings-key-input {
+  margin-bottom: 0;
+}
+
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-actions .btn-primary,
+.settings-actions .btn-secondary {
+  width: auto;
+  padding: 11px 14px;
+  font-size: 13px;
+}
+
+.settings-hint {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--duo-blue-deep);
+}
+
 .quiz-player {
   position: relative;
   display: flex;
