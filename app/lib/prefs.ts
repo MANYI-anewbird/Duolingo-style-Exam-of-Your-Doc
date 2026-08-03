@@ -2,6 +2,9 @@ const STREAK_KEY = "lumio-streak-v1";
 const XP_KEY = "lumio-xp-v1";
 const MUTE_KEY = "lumio-mute-v1";
 const DEEPSEEK_API_KEY = "lumio-deepseek-api-key-v1";
+const THEME_KEY = "lumio-theme-v1";
+
+export type AppTheme = "duo" | "bloom";
 
 export type StreakState = {
   count: number;
@@ -126,4 +129,29 @@ export function maskApiKey(key: string): string {
   if (!trimmed) return "";
   if (trimmed.length <= 10) return "••••••••";
   return `${trimmed.slice(0, 4)}…${trimmed.slice(-4)}`;
+}
+
+export function loadTheme(): AppTheme {
+  try {
+    const raw = localStorage.getItem(THEME_KEY);
+    return raw === "bloom" ? "bloom" : "duo";
+  } catch {
+    return "duo";
+  }
+}
+
+export function saveTheme(theme: AppTheme) {
+  try {
+    localStorage.setItem(THEME_KEY, theme);
+  } catch {
+    // ignore
+  }
+}
+
+export function applyTheme(theme: AppTheme) {
+  if (typeof document === "undefined") return;
+  document.documentElement.setAttribute("data-theme", theme);
+  const color = theme === "bloom" ? "#f6eee6" : "#eaf7ff";
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", color);
 }

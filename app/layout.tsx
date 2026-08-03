@@ -42,8 +42,16 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={nunito.variable}>
-      <body className="antialiased">{children}</body>
+    <html lang="en" className={nunito.variable} suppressHydrationWarning>
+      <body className="antialiased">
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{var t=localStorage.getItem('lumio-theme-v1');if(t==='bloom'||t==='duo')document.documentElement.setAttribute('data-theme',t);}catch(e){}",
+          }}
+        />
+        {children}
+      </body>
     </html>
   );
 }

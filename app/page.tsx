@@ -26,16 +26,20 @@ import {
 } from "./lib/documents";
 import { arrayBufferToBase64 } from "./lib/base64";
 import {
+  applyTheme,
   displayStreak,
   loadDeepSeekApiKey,
   loadMute,
   loadStreak,
+  loadTheme,
   loadXp,
   maskApiKey,
   recordPracticeDay,
   saveDeepSeekApiKey,
   saveMute,
+  saveTheme,
   saveXp,
+  type AppTheme,
   type StreakState,
 } from "./lib/prefs";
 import {
@@ -58,6 +62,7 @@ export default function Home() {
   const [xp, setXp] = useState(0);
   const [streak, setStreak] = useState<StreakState>({ count: 0, lastPracticeDay: null });
   const [muted, setMuted] = useState(false);
+  const [theme, setTheme] = useState<AppTheme>("duo");
   const [toast, setToast] = useState("");
   const [docs, setDocs] = useState<StoredDocument[]>([]);
   const [ready, setReady] = useState(false);
@@ -87,16 +92,26 @@ export default function Home() {
     const nextXp = loadXp();
     const nextMute = loadMute();
     const nextStreak = loadStreak();
+    const nextTheme = loadTheme();
     setXp(nextXp);
     setMuted(nextMute);
     setSoundMuted(nextMute);
     setStreak(nextStreak);
+    setTheme(nextTheme);
+    applyTheme(nextTheme);
     void refreshDocs().catch(() => {
       setReady(true);
       notify("Could not load your library");
     });
     void refreshWrongBook();
   }, []);
+
+  function changeTheme(next: AppTheme) {
+    setTheme(next);
+    saveTheme(next);
+    applyTheme(next);
+    notify(next === "duo" ? "Duo theme on" : "Bloom theme on");
+  }
 
   function earnXp(points: number) {
     setXp((value) => {
@@ -503,7 +518,9 @@ export default function Home() {
             fileCount={docs.length}
             wrongCount={wrongItems.length}
             muted={muted}
+            theme={theme}
             onToggleMute={toggleMute}
+            onThemeChange={changeTheme}
             onOpenWrongBook={() => setSection("today")}
             notify={notify}
           />
@@ -858,7 +875,9 @@ function ProfileView({
   fileCount,
   wrongCount,
   muted,
+  theme,
   onToggleMute,
+  onThemeChange,
   onOpenWrongBook,
   notify,
 }: {
@@ -867,7 +886,9 @@ function ProfileView({
   fileCount: number;
   wrongCount: number;
   muted: boolean;
+  theme: AppTheme;
   onToggleMute: () => void;
+  onThemeChange: (theme: AppTheme) => void;
   onOpenWrongBook: () => void;
   notify: (message: string) => void;
 }) {
@@ -923,6 +944,32 @@ function ProfileView({
           <span>Wrong</span>
         </div>
       </div>
+
+      <section className="settings-card">
+        <div className="eyebrow">APPEARANCE</div>
+        <h2>Theme</h2>
+        <p>Duo for energetic practice. Bloom for a calmer, warmer study feel.</p>
+        <div className="theme-picker" role="group" aria-label="Theme">
+          <button
+            type="button"
+            className={`theme-option ${theme === "duo" ? "is-active" : ""}`}
+            onClick={() => onThemeChange("duo")}
+          >
+            <span className="theme-swatch theme-swatch-duo" aria-hidden />
+            <strong>Duo</strong>
+            <small>Blue & green</small>
+          </button>
+          <button
+            type="button"
+            className={`theme-option ${theme === "bloom" ? "is-active" : ""}`}
+            onClick={() => onThemeChange("bloom")}
+          >
+            <span className="theme-swatch theme-swatch-bloom" aria-hidden />
+            <strong>Bloom</strong>
+            <small>Warm & calm</small>
+          </button>
+        </div>
+      </section>
 
       <section className="settings-card">
         <div className="eyebrow">SETTINGS</div>
