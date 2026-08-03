@@ -14,6 +14,7 @@ import {
   formatBytes,
   getDocumentBlob,
   listDocuments,
+  listQuizzesForDocument,
   listWrongBook,
   removeWrongBookByQuestion,
   saveQuiz,
@@ -25,6 +26,19 @@ import {
   type WrongBookItem,
 } from "./lib/documents";
 import { arrayBufferToBase64 } from "./lib/base64";
+import {
+  clearAttemptsForDocument,
+  createAttemptId,
+  formatRelativeTime,
+  formatReviewEta,
+  listAttemptsForDocument,
+  mapOutcomesToTopics,
+  saveAttempt,
+  sortCoolingDocs,
+  sortDueDocs,
+  updateMasteryFromAttempt,
+  type QuizAttempt,
+} from "./lib/mastery";
 import {
   applyTheme,
   displayStreak,
@@ -125,6 +139,55 @@ export default function Home() {
     setStreak((current) => recordPracticeDay(current));
   }
 
+  type QuizSessionSummary = {
+    correct: number;
+    total: number;
+    accuracy: number;
+    sessionXp: number;
+    bestStreak: number;
+    startedAt: number;
+    correctPrompts: string[];
+    missedPrompts: string[];
+  };
+
+  async function handleQuizSessionComplete(summary: QuizSessionSummary) {
+    markPracticed();
+    if (libraryScreen.kind !== "quiz" || libraryScreen.wrongBook) return;
+
+    const quiz = libraryScreen.quiz;
+    const doc = docs.find((item) => item.id === quiz.documentId);
+    if (!doc) return;
+
+    const topicDeltas = mapOutcomesToTopics(
+      doc.keyTopics || [],
+      summary.correctPrompts,
+      summary.missedPrompts,
+    );
+
+    try {
+      await saveAttempt({
+        id: createAttemptId(),
+        quizId: quiz.id,
+        documentId: doc.id,
+        documentName: doc.name,
+        startedAt: summary.startedAt,
+        finishedAt: Date.now(),
+        correct: summary.correct,
+        total: summary.total,
+        accuracy: summary.accuracy,
+        sessionXp: summary.sessionXp,
+        bestStreak: summary.bestStreak,
+        topicDeltas,
+      });
+
+      const masteryPatch = updateMasteryFromAttempt(doc, summary, topicDeltas);
+      await updateDocument(doc.id, masteryPatch);
+      await refreshDocs();
+    } catch (error) {
+      console.error("Failed to save attempt/mastery", error);
+    }
+  }
+
   function toggleMute() {
     setMuted((current) => {
       const next = !current;
@@ -211,7 +274,7 @@ export default function Home() {
           ? `Uploaded ${created[0].name}`
           : `Uploaded ${created.length} files`,
       );
-      setXp((value) => value + created.length * 5);
+      earnXp(created.length * 5);
       setUploading(false);
 
       // Analyze in background; setup sheet is already open for the first file.
@@ -292,6 +355,7 @@ export default function Home() {
 
     try {
       await deleteDocument(id);
+      await clearAttemptsForDocument(id);
       setDocs((current) => current.filter((doc) => doc.id !== id));
       if (libraryScreen.kind === "detail" && libraryScreen.docId === id) {
         setLibraryScreen({ kind: "list" });
@@ -476,7 +540,7 @@ export default function Home() {
               });
             }}
             onEarn={earnXp}
-            onSessionComplete={markPracticed}
+            onSessionComplete={(summary) => void handleQuizSessionComplete(summary)}
             onMiss={async (question) => {
               const fromBook = wrongItems.find(
                 (item) =>
@@ -710,6 +774,27 @@ function LinkImportSheet({
   );
 }
 
+function MasteryStars({
+  value,
+  max = 5,
+  size = "md",
+}: {
+  value: number;
+  max?: number;
+  size?: "sm" | "md";
+}) {
+  const filled = Math.max(0, Math.min(max, Math.round(value || 0)));
+  return (
+    <span className={`mastery-stars ${size === "sm" ? "is-sm" : ""}`} aria-label={`${filled} of ${max} stars`}>
+      {Array.from({ length: max }).map((_, index) => (
+        <span key={index} className={index < filled ? "is-on" : ""}>
+          ★
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function TodayView({
   docs,
   wrongItems,
@@ -737,8 +822,11 @@ function TodayView({
   const analyzingDocs = docs.filter(
     (doc) => doc.status === "analyzing" || doc.status === "uploaded",
   );
-  const continueDoc = readyDocs[0] || null;
-  const moreDocs = readyDocs.slice(1, 3);
+  const dueDocs = sortDueDocs(readyDocs);
+  const coolingDocs = sortCoolingDocs(readyDocs).slice(0, 3);
+  const continueDoc = dueDocs[0] || null;
+  const moreDue = dueDocs.slice(1, 4);
+  const nextCooling = coolingDocs[0] || null;
 
   if (docs.length === 0) {
     return (
@@ -779,29 +867,43 @@ function TodayView({
         <p className="home-greeting">
           Today{streak > 0 ? ` · ${streak}-day streak` : ""}
         </p>
-        <h1>{continueDoc ? "Keep practicing" : "Almost ready"}</h1>
+        <h1>
+          {continueDoc
+            ? "Review due"
+            : analyzingDocs.length > 0
+              ? "Almost ready"
+              : "You’re caught up"}
+        </h1>
       </div>
 
       <section className="practice-focus today-focus">
         <div className="practice-focus-copy">
           <div className="eyebrow">
-            {continueDoc ? "CONTINUE" : analyzingDocs.length > 0 ? "WORKING" : "NEXT"}
+            {continueDoc ? "DUE NOW" : analyzingDocs.length > 0 ? "WORKING" : "UP NEXT"}
           </div>
           <h2>
             {continueDoc ? (
               <DocName name={continueDoc.name} maxWords={4} maxChars={26} />
             ) : analyzingDocs.length > 0 ? (
               "Analyzing your file…"
+            ) : nextCooling ? (
+              <DocName name={nextCooling.name} maxWords={4} maxChars={26} />
             ) : (
               "Open your library"
             )}
           </h2>
           <p>
-            {continueDoc
-              ? `${continueDoc.category} · Tap to start a quiz`
-              : analyzingDocs.length > 0
-                ? "This usually takes a moment"
-                : "Upload or retry analysis to practice"}
+            {continueDoc ? (
+              <>
+                {continueDoc.category} · <MasteryStars value={continueDoc.mastery} size="sm" /> mastery
+              </>
+            ) : analyzingDocs.length > 0 ? (
+              "This usually takes a moment"
+            ) : nextCooling ? (
+              `Next review ${formatReviewEta(nextCooling.nextReviewAt).toLowerCase()}`
+            ) : (
+              "Upload or finish analysis to practice"
+            )}
           </p>
         </div>
         {continueDoc ? (
@@ -845,22 +947,42 @@ function TodayView({
         </div>
       ) : null}
 
-      {moreDocs.length > 0 ? (
+      {moreDue.length > 0 ? (
         <div className="today-more">
           <div className="section-row">
-            <h2>More files</h2>
+            <h2>Also due</h2>
             <button className="text-upload" onClick={goLibrary}>
               Library
             </button>
           </div>
-          {moreDocs.map((doc) => (
+          {moreDue.map((doc) => (
             <button key={doc.id} className="today-file-row" onClick={() => openDoc(doc.id)}>
-              <DocName name={doc.name} className="doc-name-strong" maxWords={3} maxChars={24} />
+              <span className="today-file-main">
+                <DocName name={doc.name} className="doc-name-strong" maxWords={3} maxChars={24} />
+                <MasteryStars value={doc.mastery} size="sm" />
+              </span>
               <small>{doc.category}</small>
             </button>
           ))}
         </div>
-      ) : readyDocs.length <= 1 ? (
+      ) : null}
+
+      {coolingDocs.length > 0 ? (
+        <div className="today-more">
+          <div className="section-row">
+            <h2>Cooling</h2>
+          </div>
+          {coolingDocs.map((doc) => (
+            <button key={doc.id} className="today-file-row" onClick={() => openDoc(doc.id)}>
+              <span className="today-file-main">
+                <DocName name={doc.name} className="doc-name-strong" maxWords={3} maxChars={24} />
+                <MasteryStars value={doc.mastery} size="sm" />
+              </span>
+              <small>{formatReviewEta(doc.nextReviewAt)}</small>
+            </button>
+          ))}
+        </div>
+      ) : readyDocs.length === 0 ? (
         <button className="today-library-link" type="button" onClick={goLibrary}>
           Browse library
         </button>
@@ -1155,6 +1277,12 @@ function LibraryView({
                         <DocName name={doc.name} className="doc-name-title" />
                         <small>
                           {formatBytes(doc.size)} · {statusLabel(doc)}
+                          {doc.status === "ready" ? (
+                            <>
+                              {" · "}
+                              <MasteryStars value={doc.mastery} size="sm" />
+                            </>
+                          ) : null}
                         </small>
                       </div>
                     </button>
@@ -1225,6 +1353,24 @@ function DocumentDetailView({
   const [generating, setGenerating] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [attempts, setAttempts] = useState<QuizAttempt[]>([]);
+  const [banks, setBanks] = useState<StoredQuiz[]>([]);
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const [nextAttempts, nextBanks] = await Promise.all([
+        listAttemptsForDocument(doc.id),
+        listQuizzesForDocument(doc.id),
+      ]);
+      if (!alive) return;
+      setAttempts(nextAttempts.slice(0, 8));
+      setBanks(nextBanks.slice(0, 6));
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [doc.id, doc.practiceCount, doc.lastPracticedAt]);
 
   async function generateQuiz() {
     if (doc.status !== "ready") {
@@ -1262,6 +1408,7 @@ function DocumentDetailView({
         createdAt: Date.now(),
       };
       await saveQuiz(quiz);
+      setBanks((current) => [quiz, ...current.filter((item) => item.id !== quiz.id)].slice(0, 6));
       notify(`Generated ${quiz.questions.length} questions`);
       onQuizReady(quiz);
     } catch (error) {
@@ -1289,6 +1436,17 @@ function DocumentDetailView({
           {doc.category} · {statusLabel(doc)}
           {doc.sourceUrl ? ` · Link` : ""}
         </p>
+        {doc.status === "ready" ? (
+          <div className="doc-mastery-row">
+            <MasteryStars value={doc.mastery} />
+            <small>
+              {doc.practiceCount
+                ? `${doc.practiceCount} practice${doc.practiceCount === 1 ? "" : "s"}`
+                : "Take a quiz to start mastery"}
+              {doc.nextReviewAt ? ` · ${formatReviewEta(doc.nextReviewAt)}` : ""}
+            </small>
+          </div>
+        ) : null}
         {doc.sourceUrl ? (
           <a className="source-link" href={doc.sourceUrl} target="_blank" rel="noreferrer">
             {doc.sourceUrl.replace(/^https?:\/\//i, "")}
@@ -1335,6 +1493,58 @@ function DocumentDetailView({
           onGenerate={() => void generateQuiz()}
           status={doc.status}
         />
+      ) : null}
+
+      {doc.status === "ready" && banks.length > 0 ? (
+        <section className="history-card">
+          <div className="section-row">
+            <h2>Saved quizzes</h2>
+          </div>
+          <div className="history-list">
+            {banks.map((quiz) => (
+              <button
+                key={quiz.id}
+                type="button"
+                className="history-row"
+                onClick={() => {
+                  notify(`Retaking ${quiz.questions.length}-question quiz`);
+                  onQuizReady(quiz);
+                }}
+              >
+                <span>
+                  <strong>
+                    {quiz.questions.length}Q · {quiz.config.style === "mixed" ? "Mixed" : "MCQ"}
+                  </strong>
+                  <small>{formatRelativeTime(quiz.createdAt)}</small>
+                </span>
+                <span className="history-go">Retake</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {doc.status === "ready" && attempts.length > 0 ? (
+        <section className="history-card">
+          <div className="section-row">
+            <h2>Recent attempts</h2>
+          </div>
+          <div className="history-list">
+            {attempts.map((attempt) => (
+              <div key={attempt.id} className="history-row is-static">
+                <span>
+                  <strong>{Math.round(attempt.accuracy * 100)}% accuracy</strong>
+                  <small>
+                    {attempt.correct}/{attempt.total} · {formatRelativeTime(attempt.finishedAt)}
+                  </small>
+                </span>
+                <span className="history-meta">+{attempt.sessionXp} XP</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : doc.status === "ready" ? (
+        <p className="muted-line history-empty">No attempts yet — finish a quiz to track mastery.</p>
       ) : null}
 
       {doc.status === "ready" && wrongItems.length > 0 ? (
@@ -1617,9 +1827,12 @@ function SummaryPanel({
         <>
           <p>{doc.summary || "No summary"}</p>
           {doc.keyTopics.length > 0 && (
-            <div className="topic-chips">
+            <div className="topic-mastery-list">
               {doc.keyTopics.map((topic) => (
-                <span key={topic}>{topic}</span>
+                <div className="topic-mastery-row" key={topic}>
+                  <span>{topic}</span>
+                  <MasteryStars value={doc.topicMastery?.[topic] || 0} size="sm" />
+                </div>
               ))}
             </div>
           )}
@@ -1653,7 +1866,16 @@ function QuizPlayer({
   wrongBook?: boolean;
   onExit: () => void;
   onEarn: (points: number) => void;
-  onSessionComplete?: () => void;
+  onSessionComplete?: (summary: {
+    correct: number;
+    total: number;
+    accuracy: number;
+    sessionXp: number;
+    bestStreak: number;
+    startedAt: number;
+    correctPrompts: string[];
+    missedPrompts: string[];
+  }) => void;
   onMiss?: (question: QuizQuestion) => void | Promise<void>;
   onMaster?: (question: QuizQuestion) => void | Promise<void>;
   notify: (m: string) => void;
@@ -1678,6 +1900,10 @@ function QuizPlayer({
   const [celebrateXp, setCelebrateXp] = useState(0);
   const originalCount = quiz.questions.length;
   const burstId = useRef(0);
+  const startedAtRef = useRef(Date.now());
+  const correctPromptsRef = useRef<string[]>([]);
+  const missedPromptsRef = useRef<string[]>([]);
+  const sessionSavedRef = useRef(false);
 
   const question = queue[index];
   const progress =
@@ -1704,8 +1930,22 @@ function QuizPlayer({
   }, [index, question]);
 
   useEffect(() => {
-    if (!finished) return;
-    onSessionComplete?.();
+    if (!finished || sessionSavedRef.current) return;
+    sessionSavedRef.current = true;
+    const missedUnique = Array.from(new Set(missedPromptsRef.current));
+    const correctUnique = Array.from(new Set(correctPromptsRef.current));
+    const accuracy =
+      originalCount > 0 ? Math.max(0, (originalCount - missedUnique.length) / originalCount) : 0;
+    onSessionComplete?.({
+      correct: Math.max(0, originalCount - missedUnique.length),
+      total: originalCount,
+      accuracy,
+      sessionXp,
+      bestStreak,
+      startedAt: startedAtRef.current,
+      correctPrompts: correctUnique,
+      missedPrompts: missedUnique,
+    });
     playComplete();
     const target = sessionXp;
     const start = performance.now();
@@ -1719,7 +1959,6 @@ function QuizPlayer({
     }
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-    // sessionXp is captured at finish time; avoid re-running celebration
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [finished]);
 
@@ -1774,6 +2013,7 @@ function QuizPlayer({
       spawnXpBurst(XP_REWARD);
       playCorrect();
       window.setTimeout(() => playXp(), 120);
+      correctPromptsRef.current = [...correctPromptsRef.current, question.prompt];
       void onMaster?.(question);
     } else {
       setStreak(0);
@@ -1788,6 +2028,7 @@ function QuizPlayer({
         },
       ]);
       playWrong();
+      missedPromptsRef.current = [...missedPromptsRef.current, question.prompt];
       void onMiss?.(question);
     }
   }
@@ -1826,8 +2067,8 @@ function QuizPlayer({
         </div>
         <div className="celebrate-stats">
           <div>
-            <b>{correctHits}</b>
-            <span>Correct</span>
+            <b>{Math.round(((originalCount - new Set(missedPromptsRef.current).size) / Math.max(1, originalCount)) * 100)}%</b>
+            <span>Accuracy</span>
           </div>
           <div>
             <b>{retryCount}</b>

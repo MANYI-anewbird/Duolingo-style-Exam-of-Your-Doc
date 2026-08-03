@@ -13,6 +13,11 @@ export type StoredDocument = {
   analysisError?: string;
   excerpt?: string;
   sourceUrl?: string;
+  mastery: number;
+  topicMastery: Record<string, number>;
+  lastPracticedAt?: number;
+  nextReviewAt?: number;
+  practiceCount?: number;
 };
 
 export type QuizQuestionType = "mcq" | "fill" | "order";
@@ -130,6 +135,18 @@ async function readPayloads(files: File[]): Promise<FilePayload[]> {
 }
 
 function normalizeDoc(raw: Partial<StoredDocument> & Pick<StoredDocument, "id" | "name">): StoredDocument {
+  const keyTopics = Array.isArray(raw.keyTopics) ? raw.keyTopics : [];
+  const topicMastery: Record<string, number> = {};
+  if (raw.topicMastery && typeof raw.topicMastery === "object") {
+    for (const [topic, value] of Object.entries(raw.topicMastery)) {
+      const n = Number(value);
+      if (Number.isFinite(n)) topicMastery[topic] = Math.max(0, Math.min(5, Math.round(n)));
+    }
+  }
+  for (const topic of keyTopics) {
+    if (topicMastery[topic] == null) topicMastery[topic] = 0;
+  }
+
   return {
     id: raw.id,
     name: raw.name,
@@ -138,11 +155,16 @@ function normalizeDoc(raw: Partial<StoredDocument> & Pick<StoredDocument, "id" |
     addedAt: raw.addedAt || Date.now(),
     category: raw.category || "Uncategorized",
     summary: raw.summary || "",
-    keyTopics: Array.isArray(raw.keyTopics) ? raw.keyTopics : [],
+    keyTopics,
     status: raw.status || "uploaded",
     analysisError: raw.analysisError,
     excerpt: raw.excerpt,
     sourceUrl: raw.sourceUrl,
+    mastery: Math.max(0, Math.min(5, Math.round(Number(raw.mastery) || 0))),
+    topicMastery,
+    lastPracticedAt: raw.lastPracticedAt,
+    nextReviewAt: raw.nextReviewAt,
+    practiceCount: Math.max(0, Math.floor(Number(raw.practiceCount) || 0)),
   };
 }
 

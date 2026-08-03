@@ -1558,6 +1558,119 @@ button {
   font-weight: 700;
 }
 
+.topic-mastery-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.topic-mastery-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--duo-blue-soft);
+  font-size: 12px;
+  font-weight: 750;
+  color: var(--ink);
+}
+
+.mastery-stars {
+  display: inline-flex;
+  gap: 1px;
+  letter-spacing: 0;
+  color: #d7d0c8;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.mastery-stars.is-sm {
+  font-size: 11px;
+}
+
+.mastery-stars .is-on {
+  color: var(--amber);
+}
+
+.doc-mastery-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.doc-mastery-row small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.history-card {
+  margin: 12px 0;
+  display: grid;
+  gap: 8px;
+}
+
+.history-card .section-row h2 {
+  font-size: 15px;
+}
+
+.history-list {
+  display: grid;
+  gap: 8px;
+}
+
+.history-row {
+  width: 100%;
+  border: 2px solid var(--line);
+  background: var(--surface);
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+}
+
+.history-row.is-static {
+  cursor: default;
+}
+
+.history-row strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.history-row small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.history-go {
+  color: var(--duo-blue-deep);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.history-meta {
+  color: var(--amber-ink);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.history-empty {
+  margin: 8px 0 12px;
+}
+
 .mode-grid {
   display: grid;
   gap: 8px;
@@ -1706,6 +1819,18 @@ button {
   color: var(--muted);
   font-size: 12px;
   font-weight: 700;
+}
+
+.today-file-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.today-file-main .doc-name-strong {
+  min-width: 0;
 }
 
 .today-library-link {
