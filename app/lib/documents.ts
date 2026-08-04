@@ -1,4 +1,5 @@
 export type DocStatus = "uploaded" | "analyzing" | "ready" | "error";
+export type BankBuildStatus = "idle" | "building" | "ready" | "error";
 
 export type StoredDocument = {
   id: string;
@@ -13,11 +14,16 @@ export type StoredDocument = {
   analysisError?: string;
   excerpt?: string;
   sourceUrl?: string;
+  /** @deprecated Prefer knowledge tree + bank progress */
   mastery: number;
   topicMastery: Record<string, number>;
   lastPracticedAt?: number;
   nextReviewAt?: number;
   practiceCount?: number;
+  knowledge?: import("./bank").KnowledgeNode[];
+  bankStatus?: BankBuildStatus;
+  bankError?: string;
+  bankProgress?: number;
 };
 
 export type QuizQuestionType = "mcq" | "fill" | "order";
@@ -32,8 +38,9 @@ export type QuizQuestion = {
 };
 
 export type QuizConfig = {
-  count: 5 | 10 | 15;
+  count: number;
   style: "all_mcq" | "mixed";
+  pool?: "key" | "all";
 };
 
 export type StoredQuiz = {
@@ -147,6 +154,17 @@ function normalizeDoc(raw: Partial<StoredDocument> & Pick<StoredDocument, "id" |
     if (topicMastery[topic] == null) topicMastery[topic] = 0;
   }
 
+  const knowledge = Array.isArray(raw.knowledge)
+    ? raw.knowledge
+        .map((node) => ({
+          id: String(node.id || ""),
+          title: String(node.title || "").trim(),
+          point: String(node.point || "").trim(),
+          isKey: Boolean(node.isKey),
+        }))
+        .filter((node) => node.title)
+    : undefined;
+
   return {
     id: raw.id,
     name: raw.name,
@@ -165,6 +183,10 @@ function normalizeDoc(raw: Partial<StoredDocument> & Pick<StoredDocument, "id" |
     lastPracticedAt: raw.lastPracticedAt,
     nextReviewAt: raw.nextReviewAt,
     practiceCount: Math.max(0, Math.floor(Number(raw.practiceCount) || 0)),
+    knowledge,
+    bankStatus: raw.bankStatus || "idle",
+    bankError: raw.bankError,
+    bankProgress: Math.max(0, Math.min(100, Math.round(Number(raw.bankProgress) || 0))),
   };
 }
 
@@ -379,6 +401,12 @@ export async function deleteDocument(id: string): Promise<void> {
   writeLocalMeta(readLocalMeta().filter((doc) => doc.id !== id));
   writeLocalQuizzes(readLocalQuizzes().filter((quiz) => quiz.documentId !== id));
   writeWrongBook(readWrongBook().filter((item) => item.documentId !== id));
+  try {
+    const { clearQuestionBank } = await import("./bank");
+    await clearQuestionBank(id);
+  } catch {
+    // ignore
+  }
 
   try {
     const related = await listQuizzesForDocument(id);

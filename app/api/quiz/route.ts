@@ -1,4 +1,5 @@
-import { deepSeekChat, extractJsonObject } from "../../lib/deepseek";
+import { aiChat, extractJsonObject } from "../../lib/deepseek";
+import type { AiProvider } from "../../lib/deepseek";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,6 +12,7 @@ type QuizBody = {
   count?: number;
   style?: "all_mcq" | "mixed";
   apiKey?: string;
+  provider?: AiProvider;
 };
 
 type GeneratedQuestion = {
@@ -45,7 +47,7 @@ export async function POST(request: Request) {
         ? "All questions must be type mcq with exactly 4 plausible options and one correct answer string that exactly matches one option. Wrong options should be common misconceptions, not nonsense."
         : "Mix question types across mcq, fill, and order. For mcq: 4 options and answer matching one option. For fill: test a key term/relationship; answer is the exact concept phrase. For order: steps in a real process/algorithm from the content; answer is the correct ordered array.";
 
-    const raw = await deepSeekChat(
+    const raw = await aiChat(
       [
         {
           role: "system",
@@ -78,7 +80,7 @@ Source content to test mastery of:
 ${excerpt.slice(0, 16000)}`,
         },
       ],
-      { temperature: 0.35, apiKey: body.apiKey },
+      { temperature: 0.35, apiKey: body.apiKey, provider: body.provider },
     );
 
     const parsed = extractJsonObject<{ questions?: GeneratedQuestion[] }>(raw);

@@ -2,9 +2,44 @@ const STREAK_KEY = "lumio-streak-v1";
 const XP_KEY = "lumio-xp-v1";
 const MUTE_KEY = "lumio-mute-v1";
 const DEEPSEEK_API_KEY = "lumio-deepseek-api-key-v1";
+const AI_PROVIDER_KEY = "lumio-ai-provider-v1";
+const AI_KEYS_KEY = "lumio-ai-keys-v1";
 const THEME_KEY = "lumio-theme-v1";
 
 export type AppTheme = "duo" | "bloom";
+export type AiProvider = "deepseek" | "openai" | "claude" | "kimi";
+
+export const AI_PROVIDERS: Array<{
+  id: AiProvider;
+  label: string;
+  placeholder: string;
+  hint: string;
+}> = [
+  {
+    id: "deepseek",
+    label: "DeepSeek",
+    placeholder: "sk-…",
+    hint: "platform.deepseek.com",
+  },
+  {
+    id: "openai",
+    label: "OpenAI",
+    placeholder: "sk-…",
+    hint: "platform.openai.com",
+  },
+  {
+    id: "claude",
+    label: "Claude",
+    placeholder: "sk-ant-…",
+    hint: "console.anthropic.com",
+  },
+  {
+    id: "kimi",
+    label: "Kimi",
+    placeholder: "sk-…",
+    hint: "platform.moonshot.cn",
+  },
+];
 
 export type StreakState = {
   count: number;
@@ -68,7 +103,6 @@ export function loadStreak(): StreakState {
       typeof parsed.lastPracticeDay === "string" ? parsed.lastPracticeDay : null;
     const today = todayKey();
     const yesterday = yesterdayKey();
-    // If missed a day, show 0 until they practice again
     if (lastPracticeDay && lastPracticeDay !== today && lastPracticeDay !== yesterday) {
       return { count: 0, lastPracticeDay };
     }
@@ -106,22 +140,89 @@ export function displayStreak(current: StreakState): number {
   return 0;
 }
 
-export function loadDeepSeekApiKey(): string {
+function isAiProvider(value: string | null | undefined): value is AiProvider {
+  return value === "deepseek" || value === "openai" || value === "claude" || value === "kimi";
+}
+
+function readAiKeys(): Partial<Record<AiProvider, string>> {
   try {
-    return localStorage.getItem(DEEPSEEK_API_KEY)?.trim() || "";
+    const raw = localStorage.getItem(AI_KEYS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<Record<AiProvider, string>>;
+      return parsed && typeof parsed === "object" ? parsed : {};
+    }
+    const legacy = localStorage.getItem(DEEPSEEK_API_KEY)?.trim();
+    if (legacy) {
+      const migrated = { deepseek: legacy };
+      localStorage.setItem(AI_KEYS_KEY, JSON.stringify(migrated));
+      return migrated;
+    }
+    return {};
   } catch {
-    return "";
+    return {};
   }
 }
 
-export function saveDeepSeekApiKey(key: string) {
-  const trimmed = key.trim();
+function writeAiKeys(keys: Partial<Record<AiProvider, string>>) {
   try {
-    if (!trimmed) localStorage.removeItem(DEEPSEEK_API_KEY);
-    else localStorage.setItem(DEEPSEEK_API_KEY, trimmed);
+    localStorage.setItem(AI_KEYS_KEY, JSON.stringify(keys));
   } catch {
     // ignore
   }
+}
+
+export function loadAiProvider(): AiProvider {
+  try {
+    const raw = localStorage.getItem(AI_PROVIDER_KEY);
+    if (isAiProvider(raw)) return raw;
+  } catch {
+    // ignore
+  }
+  return "deepseek";
+}
+
+export function saveAiProvider(provider: AiProvider) {
+  try {
+    localStorage.setItem(AI_PROVIDER_KEY, provider);
+  } catch {
+    // ignore
+  }
+}
+
+export function loadAiApiKey(provider: AiProvider = loadAiProvider()): string {
+  const keys = readAiKeys();
+  return (keys[provider] || "").trim();
+}
+
+export function saveAiApiKey(provider: AiProvider, key: string) {
+  const trimmed = key.trim();
+  const keys = readAiKeys();
+  if (!trimmed) delete keys[provider];
+  else keys[provider] = trimmed;
+  writeAiKeys(keys);
+  if (provider === "deepseek") {
+    try {
+      if (!trimmed) localStorage.removeItem(DEEPSEEK_API_KEY);
+      else localStorage.setItem(DEEPSEEK_API_KEY, trimmed);
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export function loadActiveAiApiKey(): string {
+  return loadAiApiKey(loadAiProvider());
+}
+
+/** @deprecated Use loadActiveAiApiKey / loadAiApiKey */
+export function loadDeepSeekApiKey(): string {
+  return loadActiveAiApiKey();
+}
+
+/** @deprecated Use saveAiApiKey */
+export function saveDeepSeekApiKey(key: string) {
+  saveAiApiKey("deepseek", key);
+  saveAiProvider("deepseek");
 }
 
 export function maskApiKey(key: string): string {
